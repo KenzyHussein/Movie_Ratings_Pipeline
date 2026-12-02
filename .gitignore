@@ -1,0 +1,25 @@
+# Python & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+
+# Spark & Pipeline Checkpoints & Temp files
+checkpoint/
+checkpoints/
+spark_checkpoints/
+tmp/
+*.log
+
+# Raw Data (Datasets)
+data/*.csv
+data/*.json
+!data/README.md
+
+# OS & IDE
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
