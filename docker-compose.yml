@@ -1,11 +1,22 @@
-version: '3.8'
 
 networks:
   movie-net:
     driver: bridge
 
 services:
-
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: kafka-ui
+    networks:
+      - movie-net
+    ports:
+      - "8080:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+    depends_on:
+      - kafka
+  # 1. Kafka Broker (KRaft Mode)
   kafka:
     image: apache/kafka:3.7.0
     container_name: kafka
@@ -28,6 +39,7 @@ services:
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
       KAFKA_JVM_PERFORMANCE_OPTS: "-Xmx512m -Xms512m"
 
+  # 2. Apache NiFi
   nifi:
     image: apache/nifi:1.25.0
     container_name: nifi
@@ -42,37 +54,38 @@ services:
       - NIFI_JVM_HEAP_INIT=512m
       - NIFI_JVM_HEAP_MAX=1g
     volumes:
+      - nifi_conf:/opt/nifi/nifi-current/conf
       - ./nifi/flows:/opt/nifi/nifi-current/custom_flows
 
+  # 3. Apache Spark (Master & Worker)
   spark-master:
-    image: bitnami/spark:3.5.1
+    image: apache/spark:3.5.0
     container_name: spark-master
     networks:
       - movie-net
     environment:
-      - SPARK_MODE=master
-      - SPARK_RPC_AUTHENTICATION_ENABLED=no
+      - SPARK_NO_DAEMONIZE=true
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master
     ports:
-      - "8080:8080"
       - "7077:7077"
+      - "9090:8080"
     volumes:
-      - ./spark:/app
+      - .:/app
 
   spark-worker:
-    image: bitnami/spark:3.5.1
+    image: apache/spark:3.5.0
     container_name: spark-worker
     networks:
       - movie-net
+    environment:
+      - SPARK_NO_DAEMONIZE=true
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077
     depends_on:
       - spark-master
-    environment:
-      - SPARK_MODE=worker
-      - SPARK_MASTER_URL=spark://spark-master:7077
-      - SPARK_WORKER_MEMORY=1G
-      - SPARK_WORKER_CORES=2
     volumes:
-      - ./spark:/app
+      - .:/app
 
+  # 4. PostgreSQL Database
   postgres:
     image: postgres:15-alpine
     container_name: postgres
@@ -90,3 +103,4 @@ services:
 
 volumes:
   postgres_data:
+  nifi_conf:
