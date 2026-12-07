@@ -96,11 +96,11 @@ def process_batch(batch_df, batch_id):
     ).withColumn("last_updated", current_timestamp())
 
     # اتصال قاعدة البيانات وكتابة الـ Upsert
-    spark._jvm.Class.forName("org.postgresql.Driver")
     db_props = spark._jvm.java.util.Properties()
     db_props.setProperty("user", PG_USER)
     db_props.setProperty("password", PG_PASSWORD)
-    conn = spark._jvm.java.sql.DriverManager.getConnection(PG_URL, db_props)
+    driver = spark._jvm.org.postgresql.Driver()
+    conn = driver.connect(PG_URL, db_props)
     stmt = conn.createStatement()
 
     def upsert_records(df, table_name, conflict_cols, update_cols):
