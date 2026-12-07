@@ -56,18 +56,9 @@ parsed_df = raw_stream.select(
 ).select(explode(col("data_array")).alias("data")).select("data.*")
 
 clean_df = parsed_df.filter(
-    col("user_id").isNotNull() & 
-    col("movie_id").isNotNull() & 
-    col("rating").isNotNull()
-)
+    col("user_id").isNotNull() & col("movie_id").isNotNull() & col("rating").isNotNull())
 
-enriched_df = clean_df.withColumn(
-    "age_group",
-    when(col("age") < 18, "<18")
-    .when((col("age") >= 18) & (col("age") <= 35), "18-35")
-    .when((col("age") >= 36) & (col("age") <= 50), "36-50")
-    .otherwise("50+")
-)
+enriched_df = clean_df.withColumn("age_group",when(col("age") < 18, "<18").when((col("age") >= 18) & (col("age") <= 35), "18-35").when((col("age") >= 36) & (col("age") <= 50), "36-50").otherwise("50+"))
 
 # 2. معالجة وحفظ كل دفعة في PostgreSQL
 def process_batch(batch_df, batch_id):
@@ -126,10 +117,26 @@ def process_batch(batch_df, batch_id):
                 else:
                     clean_v = str(v).replace("'", "''")
                     vals.append(f"'{clean_v}'")
-            
-            insert_clause = f"INSERT INTO {table_name} ({', '.join(cols)}) VALUES ({', '.join(vals)})"
-            update_clause = ", ".join([f"{c} = EXCLUDED.{c}" for c in update_cols])
-            conflict_clause = f"ON CONFLICT ({', '.join(conflict_cols)}) DO UPDATE SET {update_clause}"
+
+            insert_clause = (
+                f"INSERT INTO {table_name} ({', '.join(cols)}) "
+                f"VALUES ({', '.join(vals)})"
+            )
+
+            # الجمع التراكمي: t = الصف القديم في الجدول، EXCLUDED = الصف الجديد
+            update_clause = f"""
+                total_ratings = {table_name}.total_ratings + EXCLUDED.total_ratings,
+                avg_rating = ROUND((
+                    ({table_name}.avg_rating * {table_name}.total_ratings
+                    + EXCLUDED.avg_rating * EXCLUDED.total_ratings)
+                    / ({table_name}.total_ratings + EXCLUDED.total_ratings)
+                )::numeric, 2),
+                last_updated = EXCLUDED.last_updated
+            """
+
+            conflict_clause = (
+                f"ON CONFLICT ({', '.join(conflict_cols)}) DO UPDATE SET {update_clause}"
+            )
             stmt.executeUpdate(f"{insert_clause} {conflict_clause};")
 
     upsert_records(movie_metrics, "movie_analytics", ["movie_id"], ["total_ratings", "avg_rating", "last_updated"])
